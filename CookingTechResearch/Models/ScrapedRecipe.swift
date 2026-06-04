@@ -22,6 +22,9 @@ struct ScrapedRecipe: Codable {
     let datePublished: String?
     let author: AuthorValue?
     let aggregateRating: RatingValue?
+    
+    /// Heuristics-based chunked steps
+    var chunkedSteps: [ChunkedStep]?
 
     /// JSON-LD `recipeInstructions` can be either a HowToStep object or a plain string.
     struct ScrapedInstruction: Codable {
@@ -183,3 +186,18 @@ struct ScrapedRecipe: Codable {
         }
     }
 }
+
+/// A structured representation of a recipe step split into smaller actions (sub-steps).
+struct ChunkedStep: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    let stepNumber: Int
+    let originalText: String
+    var subSteps: [SubStep]
+
+    struct SubStep: Identifiable, Codable, Equatable {
+        var id: UUID = UUID()
+        let text: String
+        var isCompleted: Bool = false
+    }
+}
+

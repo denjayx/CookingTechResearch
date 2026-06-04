@@ -9,6 +9,7 @@ struct ScraperExperimentView: View {
     @State private var urlString = "https://cookpad.com/id/resep/25781159"
     @State private var scraper = CookpadScraper()
     @State private var selectedTab = 0
+    @State private var stepViewMode = 1 // Default to Chunked to highlight the new feature!
     
     var body: some View {
         Form {
@@ -134,44 +135,100 @@ struct ScraperExperimentView: View {
                 }
             }
             
-            Section(header: Text("Steps (\(recipe.recipeInstructions?.count ?? 0))")) {
-                if let instructions = recipe.recipeInstructions {
-                    ForEach(Array(instructions.enumerated()), id: \.offset) { index, step in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Step \(index + 1)\(step.name != nil ? " - \(step.name!)" : "")")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            
-                            if let imgUrlString = step.image?.url, let url = URL(string: imgUrlString) {
-                                AsyncImage(url: url) { phase in
-                                    switch phase {
-                                    case .empty:
-                                        ProgressView()
-                                            .frame(maxWidth: .infinity, alignment: .center)
-                                            .frame(height: 150)
-                                    case .success(let image):
-                                        image
-                                            .resizable()
-                                            .aspectRatio(contentMode: .fill)
-                                            .frame(height: 150)
-                                            .clipped()
-                                            .cornerRadius(6)
-                                    case .failure:
-                                        EmptyView()
-                                    @unknown default:
-                                        EmptyView()
+            Section(header: Text("Recipe Instructions")) {
+                Picker("Step View Mode", selection: $stepViewMode) {
+                    Text("Original (\(recipe.recipeInstructions?.count ?? 0))").tag(0)
+                    Text("Chunked (\(recipe.chunkedSteps?.reduce(0) { $0 + $1.subSteps.count } ?? 0))").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
+
+                if stepViewMode == 0 {
+                    if let instructions = recipe.recipeInstructions {
+                        ForEach(Array(instructions.enumerated()), id: \.offset) { index, step in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Step \(index + 1)\(step.name != nil ? " - \(step.name!)" : "")")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                
+                                if let imgUrlString = step.image?.url, let url = URL(string: imgUrlString) {
+                                    AsyncImage(url: url) { phase in
+                                        switch phase {
+                                        case .empty:
+                                            ProgressView()
+                                                .frame(maxWidth: .infinity, alignment: .center)
+                                                .frame(height: 150)
+                                        case .success(let image):
+                                            image
+                                                .resizable()
+                                                .aspectRatio(contentMode: .fill)
+                                                .frame(height: 150)
+                                                .clipped()
+                                                .cornerRadius(6)
+                                        case .failure:
+                                            EmptyView()
+                                        @unknown default:
+                                            EmptyView()
+                                        }
                                     }
                                 }
+                                
+                                Text(step.text)
+                                    .font(.body)
                             }
-                            
-                            Text(step.text)
-                                .font(.body)
+                            .padding(.vertical, 6)
                         }
-                        .padding(.vertical, 6)
+                    } else {
+                        Text("No instructions found")
+                            .foregroundColor(.secondary)
                     }
                 } else {
-                    Text("No instructions found")
-                        .foregroundColor(.secondary)
+                    if let chunkedSteps = recipe.chunkedSteps {
+                        ForEach(chunkedSteps) { step in
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Step \(step.stepNumber) - Original Text")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                
+                                Text(step.originalText)
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                                    .italic()
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color(.systemGroupedBackground))
+                                    .cornerRadius(6)
+                                
+                                // Sub-steps checklist
+                                ForEach(step.subSteps) { subStep in
+                                    Button(action: {
+                                        scraper.toggleSubStep(stepId: step.id, subStepId: subStep.id)
+                                    }) {
+                                        HStack(alignment: .top, spacing: 10) {
+                                            Image(systemName: subStep.isCompleted ? "checkmark.circle.fill" : "circle")
+                                                .foregroundColor(subStep.isCompleted ? .green : .secondary)
+                                                .font(.body)
+                                                .padding(.top, 2)
+                                            
+                                            Text(subStep.text)
+                                                .font(.body)
+                                                .foregroundColor(subStep.isCompleted ? .secondary : .primary)
+                                                .strikethrough(subStep.isCompleted, color: .secondary)
+                                                .multilineTextAlignment(.leading)
+                                            
+                                            Spacer()
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(.leading, 8)
+                                }
+                            }
+                            .padding(.vertical, 8)
+                        }
+                    } else {
+                        Text("No chunked steps available.")
+                            .foregroundColor(.secondary)
+                    }
                 }
             }
             

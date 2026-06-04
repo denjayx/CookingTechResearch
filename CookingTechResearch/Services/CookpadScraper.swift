@@ -46,14 +46,43 @@ final class CookpadScraper: NSObject {
             self.rawJSON = jsonString
             log("Successfully extracted raw JSON-LD.")
             
-            let recipe = try await decode(json: jsonString)
+            var recipe = try await decode(json: jsonString)
             log("Successfully decoded to ScrapedRecipe model.")
+            
+            log("Processing and chunking recipe steps...")
+            if let instructions = recipe.recipeInstructions {
+                let chunked = RecipeStepProcessor.process(instructions: instructions)
+                recipe.chunkedSteps = chunked
+                let totalSubsteps = chunked.reduce(0) { $0 + $1.subSteps.count }
+                log("Successfully chunked recipe steps into \(totalSubsteps) sub-steps.")
+            } else {
+                log("No instructions found to chunk.")
+            }
+            
             state = .success(recipe)
         } catch {
             let msg = error.localizedDescription
             log("Error occurred: \(msg)")
             state = .error(msg)
         }
+    }
+    
+    func toggleSubStep(stepId: UUID, subStepId: UUID) {
+        guard case .success(var recipe) = state,
+              var chunked = recipe.chunkedSteps else { return }
+        
+        for i in 0..<chunked.count {
+            if chunked[i].id == stepId {
+                for j in 0..<chunked[i].subSteps.count {
+                    if chunked[i].subSteps[j].id == subStepId {
+                        chunked[i].subSteps[j].isCompleted.toggle()
+                        log("Toggled sub-step: '\(chunked[i].subSteps[j].text)' to \(chunked[i].subSteps[j].isCompleted)")
+                    }
+                }
+            }
+        }
+        recipe.chunkedSteps = chunked
+        state = .success(recipe)
     }
     
     private func log(_ message: String) {
